@@ -27,9 +27,14 @@ def get_model(api_key: str):
 
 
 def get_api_key() -> str | None:
-    if "GROQ_API_KEY" in st.secrets:
+    env_key = os.getenv("GROQ_API_KEY")
+    if env_key:
+        return env_key
+    try:
         return st.secrets["GROQ_API_KEY"]
-    return os.getenv("GROQ_API_KEY")
+    except (FileNotFoundError, KeyError, Exception):
+        return None
+
 
 
 def generate_roast(input_text: str) -> str:
