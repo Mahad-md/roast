@@ -27,7 +27,6 @@ prompt_template = PromptTemplate.from_template(
 )
 
 
-
 @st.cache_resource
 def get_model(api_key: str):
     return init_chat_model(
@@ -48,7 +47,7 @@ def get_api_key() -> str | None:
         return None
 
 
-def generate_roast(input_text: str) -> str:
+def generate_roast(input_text: str, level: str) -> str:
     text = (input_text or "").strip()
     if not text:
         st.error("Please enter a word or phrase first.")
@@ -63,8 +62,10 @@ def generate_roast(input_text: str) -> str:
         return ""
 
     try:
-        response = get_model(api_key).invoke(prompt_template.format(input_text=text))
-        return response.content
+        response = get_model(api_key).invoke(
+            prompt_template.format(input_text=text, level=level)
+        )
+        return response.content.strip()
     except Exception as exc:
         print(f"Model request failed: {type(exc).__name__}: {exc}")
         st.error("Could not get a roast from Groq. Check the logs for details.")
@@ -72,17 +73,67 @@ def generate_roast(input_text: str) -> str:
 
 
 st.set_page_config(page_title="AI Roaster", page_icon="🔥")
-st.title("AI Roaster (Roman Urdu)")
+st.title("🔥 AI Roaster (Roman Urdu)")
+
+if "history" not in st.session_state:
+    st.session_state.history = []
+if "last_topic" not in st.session_state:
+    st.session_state.last_topic = ""
+if "last_roast" not in st.session_state:
+    st.session_state.last_roast = ""
+
+level = st.radio(
+    "Spice Level",
+    ["Mild (Friendly)", "Spicy (Sarcastic)", "Brutal (No Mercy)"],
+    horizontal=True,
+    index=1,
+)
+
+st.caption("Quick try:")
+quick_topics = ["Chai", "Alarm", "Salary", "Traffic", "Monday", "Wi-Fi"]
+cols = st.columns(len(quick_topics))
+clicked_topic = None
+for col, topic in zip(cols, quick_topics):
+    if col.button(topic, use_container_width=True):
+        clicked_topic = topic
 
 with st.form("roast_form"):
     word_input = st.text_input(
         "Enter a word or phrase",
         placeholder="e.g., flower, Monday morning, late night chai",
     )
-    submitted = st.form_submit_button("Roast It")
+    submitted = st.form_submit_button("Roast It 🔥", use_container_width=True)
 
-if submitted:
+active_topic = None
+if clicked_topic:
+    active_topic = clicked_topic
+elif submitted:
+    active_topic = word_input
+
+if active_topic:
     with st.spinner("Cooking up a roast..."):
-        roast = generate_roast(word_input)
+        roast = generate_roast(active_topic, level)
     if roast:
-        st.text_area("Roman Urdu Roast", value=roast, height=120)
+        st.session_state.last_topic = active_topic.strip()
+        st.session_state.last_roast = roast
+        st.session_state.history.insert(0, (st.session_state.last_topic, level.split()[0], roast))
+
+if st.session_state.last_roast:
+    st.success(f"**{st.session_state.last_topic}**")
+    st.markdown(f"### {st.session_state.last_roast}")
+    if st.button("🔄 Roast Again (Different Joke)"):
+        with st.spinner("Cooking another one..."):
+            new_roast = generate_roast(st.session_state.last_topic, level)
+        if new_roast:
+            st.session_state.last_roast = new_roast
+            st.session_state.history.insert(0, (st.session_state.last_topic, level.split()[0], new_roast))
+            st.rerun()
+
+if st.session_state.history:
+    with st.expander(f"Recent Roasts ({len(st.session_state.history)})"):
+        if st.button("Clear History"):
+            st.session_state.history = []
+            st.session_state.last_roast = ""
+            st.rerun()
+        for item_topic, item_level, item_roast in st.session_state.history[:10]:
+            st.markdown(f"**{item_topic}** _({item_level})_: {item_roast}")
