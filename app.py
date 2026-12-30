@@ -1,4 +1,6 @@
+import json
 import os
+import random
 from pathlib import Path
 
 import streamlit as st
@@ -6,46 +8,54 @@ from dotenv import load_dotenv
 from langchain.chat_models import init_chat_model
 from langchain_core.prompts import ChatPromptTemplate
 
+from quick_roasts import QUICK_ROASTS
+
 load_dotenv(Path(__file__).with_name(".env"))
 
 MAX_INPUT_LENGTH = 200
 
+# The model works out the joke in English first, then says it in Roman Urdu:
+# asking for Roman Urdu directly gave broken grammar and jokes with no point.
+SYSTEM_PROMPT = """\
+You are the funniest person in a Pakistani friends' WhatsApp group. The user sends a topic; roast the user about it.
+
+A good roast picks one specific, true, everyday habit around the topic and flips it in the last few words. It makes sense on first read and stops on the funny part.
+
+Write simple, grammatically complete Roman Urdu the way people in Karachi and Lahore type it: tu/tera, full verbs ("karta hai", not "karta"), everyday words, and English words only where Pakistanis normally use them. Two short sentences at most, about 20 words. Build it from short plain clauses like the examples do.
+
+Spice level: {level}. Mild is friendly teasing about a harmless habit. Spicy catches the user in a lie or excuse. Brutal goes for the user's ego: looks, love life, career or laziness. Never use gaali, religion, caste, death or disability.
+
+Reply with a JSON object: "ideas" is a list of three different short joke ideas in English (habit, then twist), "best" is the funniest and clearest idea, and "roast" is that idea written in natural Roman Urdu, as a native speaker would say it rather than a word-for-word translation. The examples (topic | idea | roast) show the standard; write a new joke rather than reusing them.
+
+Gym | pays for a year, goes twice | Poore saal ki fees bhari aur gaya sirf do din. Itna mehnga selfie point pehli baar dekha hai.
+Diet | diet dies at first sight of biryani | Teri diet subah shuru hoti hai aur dopahar ko biryani dekh ke khatam ho jati hai.
+Load shedding | checks if neighbours lost power too | Light jaate hi pehle dekhta hai parosiyon ki bhi gayi hai ya nahi. Unki bhi gayi ho to sukoon mil jata hai.
+Shaadi | only there for the food | Dulhe ka naam tak nahi pata, lekin khana kab khulega ye waiter se pehle pata hota hai.
+CV | claims hardworking, friend wrote it | CV mein likha hai hardworking. Bhai, ye CV bhi tu ne dost se banwayi thi.
+Phone | everything full except inbox | Storage full, battery full, bas inbox khaali hai.
+Exam | asks for syllabus the night before | Kal paper hai aur aaj group mein pooch raha hai: bhai, syllabus kya hai?
+Cricket | coaches from sofa, unfit | TV ke saamne poori team ko running sikhata hai, aur khud do seedhiyan chadh ke saans phool jati hai.
+Online shopping | fills cart, never buys | Cart mein pachaas hazaar ka saman hai aur account mein pachaas rupay.
+Selfie | takes 40, all the same face | Chalees selfie li, phir bhi achi nahi aayi. Bhai, masla camera ka nahi hai.
+Barber | shows actor photo, face unchanged | Naai ko hero ki photo dikhata hai. Wo baal kaat sakta hai, shakal nahi badal sakta.
+Group study | studies nothing, eats everything | Group study mein kitab ek bhi nahi khuli, lekin chips ke paanch packet khul gaye."""
+
 prompt_template = ChatPromptTemplate.from_messages([
-    (
-        "system",
-        "Tu ek native Pakistani stand-up comedian hai jo sirf SIMPLE, aam "
-        "roz-marra ki Roman Urdu mein roast karta hai (jaise Karachi/Lahore ke "
-        "dost WhatsApp group mein bolte hain).\n\n"
-        "STRICT RULES:\n"
-        "- Sirf 1 ya 2 choti, crystal-clear lines (20 words MAX).\n"
-        "- Mushkil, purane, ya fake Urdu alfaaz BILKUL mana hain (sirf wo "
-        "alfaaz jo har koi roz bolta hai).\n"
-        "- Har joke mein ek sharp twist aur punchline honi chahiye—koi boring "
-        "ya sad baat nahi.\n"
-        "- Spice level: {level}",
-    ),
-    ("human", "Monday"),
-    ("ai", "Monday ko gaali mat de bhai, tera to poora hafta hi bina kaam ke nikal jata hai."),
-    ("human", "Salary"),
-    ("ai", "Salary aane se pehle to tere udhaar wale tere mobile pe notification ban ke baithe hote hain."),
-    ("human", "Chai"),
-    ("ai", "Chai itni peeta hai jaise dimagh chal raha ho, haalaanke dimagh to abhi bhi loading pe hai."),
-    ("human", "Traffic"),
-    ("ai", "Traffic mein horn is liye bajata hai jaise aagay wali gaadi tere dar se udd jayegi."),
-    ("human", "Alarm"),
-    ("ai", "Subah 7 baje ka alarm sirf tere 5 minute aur sone ke liye bajta hai, uthne ke liye nahi."),
-    ("human", "{input_text}"),
+    ("system", SYSTEM_PROMPT),
+    ("human", "{request}"),
 ])
 
 
 @st.cache_resource
 def get_model(api_key: str):
     return init_chat_model(
-        model="openai/gpt-oss-120b",
+        model="qwen/qwen3.8-27b",
         model_provider="groq",
-        temperature=0.85,
+        temperature=0.8,
+        reasoning_effort="none",
+        max_tokens=500,
         api_key=api_key,
-    )
+    ).bind(response_format={"type": "json_object"})
 
 
 
@@ -59,6 +69,20 @@ def get_api_key() -> str | None:
         return st.secrets["GROQ_API_KEY"]
     except (FileNotFoundError, KeyError, Exception):
         return None
+
+
+def build_request(topic: str) -> str:
+    """Add this topic's earlier roasts so a repeat gets a different joke."""
+    used = [
+        roast
+        for old_topic, _, roast in st.session_state.history
+        if old_topic.lower() == topic.lower()
+    ][:5]
+    if not used:
+        return topic
+    return (
+        f"{topic}\n\nAlready used, so pick a different habit:\n" + "\n".join(used)
+    )
 
 
 def generate_roast(input_text: str, level: str) -> str:
@@ -79,13 +103,28 @@ def generate_roast(input_text: str, level: str) -> str:
 
     try:
         response = get_model(api_key).invoke(
-            prompt_template.format_messages(input_text=text, level=level)
+            prompt_template.format_messages(
+                request=build_request(text), level=level
+            )
         )
-        return response.content.strip()
+        return json.loads(response.content)["roast"].strip()
     except Exception as exc:
         st.error(f"Groq Error ({type(exc).__name__}): {exc}")
         return ""
 
+
+
+def pick_quick_roast(topic: str, level: str) -> str:
+    """Pick a handwritten roast, showing every joke before any repeats."""
+    jokes = QUICK_ROASTS[topic][level.split()[0]]
+    shown = [roast for _, _, roast in st.session_state.history if roast in jokes]
+    fewest = min(shown.count(joke) for joke in jokes)
+    fresh = [
+        joke
+        for joke in jokes
+        if shown.count(joke) == fewest and joke != st.session_state.last_roast
+    ]
+    return random.choice(fresh or jokes)
 
 
 st.set_page_config(page_title="AI Roaster", page_icon="🔥")
@@ -97,6 +136,8 @@ if "last_topic" not in st.session_state:
     st.session_state.last_topic = ""
 if "last_roast" not in st.session_state:
     st.session_state.last_roast = ""
+if "last_is_quick" not in st.session_state:
+    st.session_state.last_is_quick = False
 
 level = st.radio(
     "Spice Level",
@@ -106,7 +147,7 @@ level = st.radio(
 )
 
 st.caption("Quick try:")
-quick_topics = ["Chai", "Alarm", "Salary", "Traffic", "Monday", "Wi-Fi"]
+quick_topics = list(QUICK_ROASTS)
 cols = st.columns(len(quick_topics))
 clicked_topic = None
 for col, topic in zip(cols, quick_topics):
@@ -127,9 +168,13 @@ elif submitted:
     active_topic = word_input
 
 if active_topic:
-    with st.spinner("Cooking up a roast..."):
-        roast = generate_roast(active_topic, level)
+    if clicked_topic:
+        roast = pick_quick_roast(clicked_topic, level)
+    else:
+        with st.spinner("Cooking up a roast..."):
+            roast = generate_roast(active_topic, level)
     if roast:
+        st.session_state.last_is_quick = bool(clicked_topic)
         st.session_state.last_topic = active_topic.strip()
         st.session_state.last_roast = roast
         st.session_state.history.insert(
@@ -140,8 +185,11 @@ if st.session_state.last_roast:
     st.success(f"**{st.session_state.last_topic}**")
     st.markdown(f"### {st.session_state.last_roast}")
     if st.button("🔄 Roast Again (Different Joke)"):
-        with st.spinner("Cooking another one..."):
-            new_roast = generate_roast(st.session_state.last_topic, level)
+        if st.session_state.last_is_quick:
+            new_roast = pick_quick_roast(st.session_state.last_topic, level)
+        else:
+            with st.spinner("Cooking another one..."):
+                new_roast = generate_roast(st.session_state.last_topic, level)
         if new_roast:
             st.session_state.last_roast = new_roast
             st.session_state.history.insert(
