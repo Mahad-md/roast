@@ -11,20 +11,33 @@ load_dotenv(Path(__file__).with_name(".env"))
 MAX_INPUT_LENGTH = 200
 
 prompt_template = PromptTemplate.from_template(
-    "You are a savage Pakistani stand-up comedian on a live stage. Someone just"
-    " yelled the topic below. Destroy it in pure, natural Roman Urdu.\n\n"
+    "Tu ek bilkul native, tez-zabaan Pakistani dost aur stage comedian hai."
+    " Samne wale ne jo topic bola hai uski aisi band baja ke wo halka sa shock"
+    " ho jaye aur phir hansi na rok sake.\n\n"
     "Rules:\n"
-    "- MAXIMUM 1 to 2 short, punchy lines (under 30 words total).\n"
+    "- Sirf 1 se 2 choti, teer jaisi lines likh (30 alfaaz se kam).\n"
     "- Spice level: {level}.\n"
-    "- Relatable desi humor only. No dictionary jokes, no long setups, no"
-    " lectures.\n"
-    "- End with a sudden killer punchline.\n\n"
-    "Topic: Alarm\n"
-    "Roast: Subah ka alarm tujhe uthane nahi aata, bas 10 minute ki jhooti"
-    " umeed bechne aata hai.\n\n"
+    "- Bilkul asli, roz-marra ki street-style Roman Urdu bol (jaise Karachi/"
+    "Lahore ke dost chai ke dhabay pe ek doosre ko sunatay hain). Kitabi Urdu ya"
+    " AI wali angrezi-translate tone BILKUL mana hai.\n"
+    "- Slang aur desi taane natural tareeqay se use kar (jaise: scene, auqaat,"
+    " bharam, scene on, drama, chaska, shashkay, thand rakh, bhai).\n"
+    "- Koi dry observation ya seedhi baat nahi—seedha samne wale ki life,"
+    " shakal, budget ya bharam pe achanak attack kar.\n\n"
+    "Is asli desi andaaz mein jawab de:\n"
+    "Topic: Flower\n"
+    "Roast: Phool de ke kya teer maar lega bhai, teri harkatein itni ghatiya"
+    " hain ke poora guldasta bhi teri bharam wali image nahi bacha sakta.\n\n"
+    "Topic: Salary\n"
+    "Roast: Teri salary account mein aati nahi, bas ek second ko aake tere"
+    " bill dekh ke rona shuru karti hai aur wapas bhaag jati hai.\n\n"
+    "Topic: Traffic\n"
+    "Roast: Traffic mein itna chillane se gaadiyan nahi udd jati ustaad, teri"
+    " apni zindagi bhi isi tarah jaam hai aur tu horn baja raha hai.\n\n"
     "Topic: {input_text}\n"
     "Roast:"
 )
+
 
 
 @st.cache_resource
