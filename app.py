@@ -97,9 +97,9 @@ def generate_roast(input_text: str, level: str) -> str:
         )
         return response.content.strip()
     except Exception as exc:
-        print(f"Model request failed: {type(exc).__name__}: {exc}")
-        st.error("Could not get a roast from Groq. Check the logs for details.")
+        st.error(f"Groq Error ({type(exc).__name__}): {exc}")
         return ""
+
 
 
 st.set_page_config(page_title="AI Roaster", page_icon="🔥")
