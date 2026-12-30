@@ -4,48 +4,63 @@ from pathlib import Path
 import streamlit as st
 from dotenv import load_dotenv
 from langchain.chat_models import init_chat_model
-from langchain_core.prompts import PromptTemplate
+from langchain_core.prompts import ChatPromptTemplate
 
 load_dotenv(Path(__file__).with_name(".env"))
 
 MAX_INPUT_LENGTH = 200
 
-prompt_template = PromptTemplate.from_template(
-    "Tu ek bilkul native, tez-zabaan Pakistani dost aur stage comedian hai."
-    " Samne wale ne jo topic bola hai uski aisi band baja ke wo halka sa shock"
-    " ho jaye aur phir hansi na rok sake.\n\n"
-    "Rules:\n"
-    "- Sirf 1 se 2 choti, teer jaisi lines likh (30 alfaaz se kam).\n"
-    "- Spice level: {level}.\n"
-    "- Bilkul asli, roz-marra ki street-style Roman Urdu bol (jaise Karachi/"
-    "Lahore ke dost chai ke dhabay pe ek doosre ko sunatay hain). Kitabi Urdu ya"
-    " AI wali angrezi-translate tone BILKUL mana hai.\n"
-    "- Slang aur desi taane natural tareeqay se use kar (jaise: scene, auqaat,"
-    " bharam, scene on, drama, chaska, shashkay, thand rakh, bhai).\n"
-    "- Koi dry observation ya seedhi baat nahi—seedha samne wale ki life,"
-    " shakal, budget ya bharam pe achanak attack kar.\n\n"
-    "Is asli desi andaaz mein jawab de:\n"
-    "Topic: Flower\n"
-    "Roast: Phool de ke kya teer maar lega bhai, teri harkatein itni ghatiya"
-    " hain ke poora guldasta bhi teri bharam wali image nahi bacha sakta.\n\n"
-    "Topic: Salary\n"
-    "Roast: Teri salary account mein aati nahi, bas ek second ko aake tere"
-    " bill dekh ke rona shuru karti hai aur wapas bhaag jati hai.\n\n"
-    "Topic: Traffic\n"
-    "Roast: Traffic mein itna chillane se gaadiyan nahi udd jati ustaad, teri"
-    " apni zindagi bhi isi tarah jaam hai aur tu horn baja raha hai.\n\n"
-    "Topic: {input_text}\n"
-    "Roast:"
-)
-
+prompt_template = ChatPromptTemplate.from_messages([
+    (
+        "system",
+        "Tu bilkul be-rehem, mou-phat, street-level Pakistani roaster hai jo kisi"
+        " ka lihaaz nahi karta. Jo bhi lafz ya baat user bole, uski aisi gandi,"
+        " choti aur unexpected band baja ke parhne wala 2 second ke liye shock ho"
+        " jaye aur phir zor se hansi nikal jaye.\n\n"
+        "HARD RULES:\n"
+        "- Sirf 1 ya 2 zehrili lines (15-22 alfaaz MAX). Koi bakwas ya intro nahi.\n"
+        "- Bilkul raw, native Roman Urdu (koi kitabi Urdu ya AI wali translation"
+        " tone bilkul nahi).\n"
+        "- Polite, safe, ya neutral jawab DENA MANA HAI.\n"
+        "- Seedha personal shot maar: auqaat, bharam, shakal, pocket, ya zero"
+        " confidence pe.\n"
+        "- Spice level: {level}",
+    ),
+    ("human", "Flower"),
+    (
+        "ai",
+        "Phool de ke bharam mat maar, teri shakal dekh ke to gulab bhi suicide kar le.",
+    ),
+    ("human", "Salary"),
+    (
+        "ai",
+        "Ye salary nahi, teri zindagi ka trial version hai—aate hi expire ho jata hai.",
+    ),
+    ("human", "Chai"),
+    (
+        "ai",
+        "Chai pi ke kya jaagega tu, teri qismat to pichle 5 saal se soyi hui hai.",
+    ),
+    ("human", "Alarm"),
+    (
+        "ai",
+        "Alarm roz bajta hai is umeed pe ke shayad aaj tu kuch ukhaad le, bechara khud thak chuka hai.",
+    ),
+    ("human", "Monday"),
+    (
+        "ai",
+        "Monday ko gaali dene se kya hoga, tera to poora hafta hi zero productivity pe chalta hai.",
+    ),
+    ("human", "{input_text}"),
+])
 
 
 @st.cache_resource
 def get_model(api_key: str):
     return init_chat_model(
-        model="openai/gpt-oss-120b",
+        model="llama-3.3-70b-versatile",
         model_provider="groq",
-        temperature=1,
+        temperature=1.1,
         api_key=api_key,
     )
 
@@ -71,12 +86,14 @@ def generate_roast(input_text: str, level: str) -> str:
 
     api_key = get_api_key()
     if not api_key:
-        st.error("GROQ_API_KEY is missing. Add it to Streamlit Secrets or your local .env file.")
+        st.error(
+            "GROQ_API_KEY is missing. Add it to Streamlit Secrets or your local .env file."
+        )
         return ""
 
     try:
         response = get_model(api_key).invoke(
-            prompt_template.format(input_text=text, level=level)
+            prompt_template.format_messages(input_text=text, level=level)
         )
         return response.content.strip()
     except Exception as exc:
@@ -99,7 +116,7 @@ level = st.radio(
     "Spice Level",
     ["Mild (Friendly)", "Spicy (Sarcastic)", "Brutal (No Mercy)"],
     horizontal=True,
-    index=1,
+    index=2,
 )
 
 st.caption("Quick try:")
@@ -129,7 +146,9 @@ if active_topic:
     if roast:
         st.session_state.last_topic = active_topic.strip()
         st.session_state.last_roast = roast
-        st.session_state.history.insert(0, (st.session_state.last_topic, level.split()[0], roast))
+        st.session_state.history.insert(
+            0, (st.session_state.last_topic, level.split()[0], roast)
+        )
 
 if st.session_state.last_roast:
     st.success(f"**{st.session_state.last_topic}**")
@@ -139,7 +158,9 @@ if st.session_state.last_roast:
             new_roast = generate_roast(st.session_state.last_topic, level)
         if new_roast:
             st.session_state.last_roast = new_roast
-            st.session_state.history.insert(0, (st.session_state.last_topic, level.split()[0], new_roast))
+            st.session_state.history.insert(
+                0, (st.session_state.last_topic, level.split()[0], new_roast)
+            )
             st.rerun()
 
 if st.session_state.history:
