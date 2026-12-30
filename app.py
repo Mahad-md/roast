@@ -8,11 +8,21 @@ from langchain_core.prompts import PromptTemplate
 
 load_dotenv(Path(__file__).with_name(".env"))
 
-MAX_WORD_LENGTH = 50
+MAX_INPUT_LENGTH = 200
 
 prompt_template = PromptTemplate.from_template(
-    "You are a witty, funny roaster. Given the single word below, roast it"
-    " sarcastically in Roman Urdu in 1 to 2 punchy lines.\n\nWord: {input_text}"
+    "You are a savage, hilarious Pakistani stand-up comedian who speaks fluent"
+    " street-style Roman Urdu. Roast the word or phrase below so hard and"
+    " creatively that anyone reading it bursts out laughing.\n\n"
+    "Rules:\n"
+    "- Use brutal desi sarcasm, relatable everyday observations, and dramatic"
+    " exaggeration.\n"
+    "- Keep it strictly in natural, punchy Roman Urdu (like friends roasting"
+    " each other in a group chat).\n"
+    "- No boring dictionary jokes, no forced rhymes, and no lectures.\n"
+    "- Deliver the roast in 2 short, lethal lines—end with a killer"
+    " punchline.\n\n"
+    "Input: {input_text}"
 )
 
 
@@ -36,17 +46,13 @@ def get_api_key() -> str | None:
         return None
 
 
-
 def generate_roast(input_text: str) -> str:
-    word = (input_text or "").strip()
-    if not word:
-        st.error("Please enter a word first.")
+    text = (input_text or "").strip()
+    if not text:
+        st.error("Please enter a word or phrase first.")
         return ""
-    if len(word.split()) > 1:
-        st.error("Please enter only one word.")
-        return ""
-    if len(word) > MAX_WORD_LENGTH:
-        st.error(f"Please keep the word under {MAX_WORD_LENGTH + 1} characters.")
+    if len(text) > MAX_INPUT_LENGTH:
+        st.error(f"Please keep your input under {MAX_INPUT_LENGTH + 1} characters.")
         return ""
 
     api_key = get_api_key()
@@ -55,7 +61,7 @@ def generate_roast(input_text: str) -> str:
         return ""
 
     try:
-        response = get_model(api_key).invoke(prompt_template.format(input_text=word))
+        response = get_model(api_key).invoke(prompt_template.format(input_text=text))
         return response.content
     except Exception as exc:
         print(f"Model request failed: {type(exc).__name__}: {exc}")
@@ -63,11 +69,14 @@ def generate_roast(input_text: str) -> str:
         return ""
 
 
-st.set_page_config(page_title="AI Word Roaster", page_icon="🔥")
-st.title("AI Word Roaster (Roman Urdu)")
+st.set_page_config(page_title="AI Roaster", page_icon="🔥")
+st.title("AI Roaster (Roman Urdu)")
 
 with st.form("roast_form"):
-    word_input = st.text_input("Enter One Word", placeholder="e.g., flower")
+    word_input = st.text_input(
+        "Enter a word or phrase",
+        placeholder="e.g., flower, Monday morning, late night chai",
+    )
     submitted = st.form_submit_button("Roast It")
 
 if submitted:
