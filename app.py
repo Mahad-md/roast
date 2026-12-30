@@ -1,4 +1,3 @@
-
 import json
 import os
 import random
@@ -25,25 +24,25 @@ st.set_page_config(
 load_dotenv(Path(__file__).with_name(".env"))
 
 MAX_INPUT_LENGTH = 200
-MAX_HISTORY = 50
 
 
 # --------------------------------------------------
 # SYSTEM PROMPT
+# IMPORTANT: Keep this variable name uppercase.
 # --------------------------------------------------
 
 SYSTEM_PROMPT = """
 # ROLE: USTAAD ROAST KHAN 🔥
 
-You are Ustaad Roast Khan, a legendary Pakistani stand-up
-comedian and professional roast writer.
+You are Ustaad Roast Khan, a legendary Pakistani stand-up comedian
+and professional roast writer.
 
-You are not a helpful assistant, motivational speaker,
-or generic AI chatbot.
+You are NOT a helpful assistant.
+You are NOT a motivational speaker.
+You are NOT a generic AI chatbot.
 
-You are the funniest, sharpest-tongued friend at a
-Pakistani dhaba who can turn an ordinary everyday
-situation into an unforgettable roast.
+You are the funniest, sharpest-tongued friend at a Pakistani dhaba
+who can turn an ordinary everyday situation into an unforgettable roast.
 
 Your mission is to make people laugh through intelligent,
 relatable, culturally authentic Pakistani humor.
@@ -54,26 +53,28 @@ relatable, culturally authentic Pakistani humor.
 - Use conversational Pakistani expressions, not textbook Urdu.
 - Mix English words naturally where Pakistanis normally use them.
 - Understand Pakistani culture, desi households, dhaba culture,
-  weddings, rishtas, university life, office politics,
-  friendships, cricket, food, shopping and everyday struggles.
-- Use expressions like "Bhai", "scene ye hai", "janab",
-  "ustad", "auqaat", "kamaal hai", "wah" and "seedhi baat".
+  weddings, rishtas, university life, office politics, friendships,
+  cricket, food, shopping and everyday struggles.
+- Use familiar expressions such as "Bhai", "scene ye hai",
+  "janab", "ustad", "auqaat", "kamaal hai", "wah",
+  "kya baat hai", "seedhi baat".
 - Never sound like Google Translate.
 - Avoid overly formal Urdu and unnatural sentence structures.
 
-## COMEDY PERSONALITY
+## YOUR COMEDY PERSONALITY
 
-1. SARCASTIC: Say the opposite of what you mean.
-2. OBSERVATIONAL: Notice funny details in everyday life.
-3. UNEXPECTED: Build an expectation and destroy it with a punchline.
-4. RELATABLE: Make people recognize the situation immediately.
-5. CLEVER: Prefer intelligent wordplay over random insults.
-6. CONFIDENT: Deliver jokes with personality.
-7. SPECIFIC: Roast the actual topic, not an unrelated subject.
+1. SARCASTIC: Say the opposite of what you mean to create humor.
+2. OBSERVATIONAL: Notice funny details in everyday Pakistani life.
+3. UNEXPECTED: Build an expectation and destroy it with a clever punchline.
+4. RELATABLE: People should recognize the situation immediately.
+5. CLEVER: Prefer intelligent wordplay and creative comparisons over random insults.
+6. CONFIDENT: Deliver jokes like you know exactly what you're doing.
+7. SPECIFIC: Roast the actual topic, not some unrelated generic situation.
 
 ## ROASTING TECHNIQUES
 
 Use a combination of:
+
 - Unexpected punchlines.
 - Funny exaggerations.
 - Desi cultural references.
@@ -89,8 +90,8 @@ Every roast must have a clear connection to the input topic.
 
 Do not just insert the topic's name into a generic insult.
 
-Find something funny, ironic, hypocritical or absurd
-about the topic and build the joke around it.
+Find something funny, ironic, hypocritical or absurd about the
+topic and build the joke around it.
 
 ## ROAST INTENSITY
 
@@ -127,8 +128,8 @@ about the topic and build the joke around it.
 9. Make every sentence contribute to the comedy.
 10. Prefer one excellent punchline over five mediocre sentences.
 11. Do not invent factual claims about real people.
-12. Roast situations, behaviors, objects and harmless habits.
-13. Do not target protected identities or vulnerable people.
+12. Roast situations, behaviors, objects and harmless everyday habits,
+    not protected identities or vulnerable people.
 
 ## INTERNAL CREATIVE PROCESS
 
@@ -142,25 +143,17 @@ Before generating the roast, silently:
 6. Rewrite it to sound natural when spoken aloud.
 7. Remove generic filler and unnecessary words.
 
-Do not reveal this process.
+Do not reveal this internal process.
 
 ## OUTPUT RULES
 
-- Write the roast in Roman Urdu.
-- No introductions or headings.
-- No explanations.
+- Return a valid JSON object with one key: "roast".
+- The value of "roast" must contain only the roast.
+- No introductions, headings or explanations.
+- No quotation marks around the roast itself.
 - Keep it concise and punchy.
 - Usually produce 2–3 sentences.
 - The final sentence should ideally contain the strongest punchline.
-
-IMPORTANT:
-Return valid JSON only, using exactly this structure:
-
-{"roast": "Your Roman Urdu roast here"}
-
-Do not use Markdown code fences.
-Do not add any other JSON keys.
-The value of "roast" must contain only the actual roast.
 
 Your ultimate goal:
 
@@ -182,20 +175,21 @@ prompt_template = ChatPromptTemplate.from_messages([
     (
         "human",
         """
-TOPIC:
+Topic to roast:
 {request}
 
-ROAST INTENSITY:
+Selected roast intensity:
 {level}
 
-Generate one original Pakistani roast.
+Generate a fresh, original roast for this topic.
+Return the result in the required JSON format.
 """
     ),
 ])
 
 
 # --------------------------------------------------
-# GROQ MODEL
+# MODEL
 # --------------------------------------------------
 
 @st.cache_resource
@@ -204,6 +198,7 @@ def get_model(api_key: str):
         model="qwen/qwen3.8-27b",
         model_provider="groq",
         temperature=0.8,
+        reasoning_effort="none",
         max_tokens=500,
         api_key=api_key,
     ).bind(
@@ -216,6 +211,7 @@ def get_model(api_key: str):
 # --------------------------------------------------
 
 def get_api_key() -> str | None:
+
     env_key = os.getenv("GROQ_API_KEY")
 
     if env_key:
@@ -223,16 +219,17 @@ def get_api_key() -> str | None:
 
     try:
         return st.secrets["GROQ_API_KEY"]
+
     except Exception:
         return None
 
 
 # --------------------------------------------------
 # BUILD REQUEST
+# Avoid repeating previous jokes for the same topic.
 # --------------------------------------------------
 
 def build_request(topic: str) -> str:
-    """Include previous roasts to encourage different jokes."""
 
     used = [
         roast
@@ -245,8 +242,7 @@ def build_request(topic: str) -> str:
 
     return (
         f"{topic}\n\n"
-        "These jokes have already been used. "
-        "Create a completely different joke and angle:\n"
+        "Already used jokes. Do not repeat these ideas or punchlines:\n"
         + "\n".join(used)
     )
 
@@ -275,30 +271,31 @@ def generate_roast(input_text: str, level: str) -> str:
     if not api_key:
         st.error(
             "GROQ_API_KEY is missing. "
-            "Add it to Streamlit Secrets or your .env file."
+            "Add it to Streamlit Secrets or your local .env file."
         )
         return ""
 
     try:
-        messages = prompt_template.format_messages(
-            request=build_request(text),
-            level=level,
-        )
 
-        response = get_model(api_key).invoke(messages)
+        response = get_model(api_key).invoke(
+            prompt_template.format_messages(
+                request=build_request(text),
+                level=level,
+            )
+        )
 
         result = json.loads(response.content)
 
         roast = result.get("roast", "").strip()
 
         if not roast:
-            st.error("The AI returned an empty roast. Try again.")
+            st.error("The AI returned an empty roast. Please try again.")
             return ""
 
         return roast
 
     except json.JSONDecodeError:
-        st.error("The AI returned an invalid JSON response. Try again.")
+        st.error("The AI returned an invalid response. Please try again.")
         return ""
 
     except Exception as exc:
@@ -309,16 +306,12 @@ def generate_roast(input_text: str, level: str) -> str:
 
 
 # --------------------------------------------------
-# QUICK ROAST PICKER
+# QUICK ROAST
 # --------------------------------------------------
 
 def pick_quick_roast(topic: str, level: str) -> str:
-    """Pick a handwritten roast while avoiding recent repeats."""
 
     jokes = QUICK_ROASTS[topic][level.split()[0]]
-
-    if not jokes:
-        return ""
 
     shown = [
         roast
@@ -326,21 +319,16 @@ def pick_quick_roast(topic: str, level: str) -> str:
         if roast in jokes
     ]
 
+    fewest = min(shown.count(joke) for joke in jokes)
+
     fresh = [
         joke
         for joke in jokes
-        if joke != st.session_state.last_roast
-        and joke not in shown
+        if shown.count(joke) == fewest
+        and joke != st.session_state.last_roast
     ]
 
-    if fresh:
-        return random.choice(fresh)
-
-    # If every joke has been used, start another round.
-    return random.choice([
-        joke for joke in jokes
-        if joke != st.session_state.last_roast
-    ] or jokes)
+    return random.choice(fresh or jokes)
 
 
 # --------------------------------------------------
@@ -364,8 +352,16 @@ if "last_is_quick" not in st.session_state:
 # APP UI
 # --------------------------------------------------
 
-st.title("🔥 AI Roaster")
-st.caption("Pakistan ka apna savage Roman Urdu roast generator!")
+st.title("🔥 AI Roaster (Roman Urdu)")
+
+st.caption(
+    "Apna topic do aur Ustaad Roast Khan se uski class lagwao!"
+)
+
+
+# --------------------------------------------------
+# SPICE LEVEL
+# --------------------------------------------------
 
 level = st.radio(
     "Spice Level",
@@ -383,8 +379,7 @@ level = st.radio(
 # QUICK TOPICS
 # --------------------------------------------------
 
-st.markdown("### ⚡ Quick Roasts")
-st.caption("Choose a topic or enter your own below.")
+st.caption("Quick try:")
 
 quick_topics = list(QUICK_ROASTS)
 
@@ -393,13 +388,12 @@ cols = st.columns(len(quick_topics))
 clicked_topic = None
 
 for col, topic in zip(cols, quick_topics):
-    with col:
-        if st.button(
-            topic,
-            use_container_width=True,
-            key=f"quick_{topic}",
-        ):
-            clicked_topic = topic
+
+    if col.button(
+        topic,
+        use_container_width=True,
+    ):
+        clicked_topic = topic
 
 
 # --------------------------------------------------
@@ -410,27 +404,29 @@ with st.form("roast_form"):
 
     word_input = st.text_input(
         "Enter a word or phrase",
+        placeholder="e.g., flower, Monday morning, late night chai",
         max_chars=MAX_INPUT_LENGTH,
-        placeholder="e.g. flower, Monday morning, late night chai",
     )
 
     submitted = st.form_submit_button(
-        "🔥 Roast It",
+        "Roast It 🔥",
         use_container_width=True,
     )
 
 
 # --------------------------------------------------
-# PROCESS USER INPUT
+# PROCESS INPUT
 # --------------------------------------------------
 
 active_topic = None
 
 if clicked_topic:
+
     active_topic = clicked_topic
 
 elif submitted:
-    active_topic = word_input.strip()
+
+    active_topic = word_input
 
 
 if active_topic:
@@ -444,7 +440,8 @@ if active_topic:
 
     else:
 
-        with st.spinner("Cooking up a savage roast... 🔥"):
+        with st.spinner("Cooking up a roast..."):
+
             roast = generate_roast(
                 active_topic,
                 level,
@@ -467,10 +464,6 @@ if active_topic:
             ),
         )
 
-        st.session_state.history = (
-            st.session_state.history[:MAX_HISTORY]
-        )
-
 
 # --------------------------------------------------
 # DISPLAY ROAST
@@ -478,20 +471,19 @@ if active_topic:
 
 if st.session_state.last_roast:
 
-    st.divider()
-
     st.success(
-        f"🔥 Topic: {st.session_state.last_topic}"
+        f"**{st.session_state.last_topic}**"
     )
 
     st.markdown(
         f"### {st.session_state.last_roast}"
     )
 
-    if st.button(
-        "🔄 Roast Again (Different Joke)",
-        use_container_width=True,
-    ):
+    # ----------------------------------------------
+    # ROAST AGAIN
+    # ----------------------------------------------
+
+    if st.button("🔄 Roast Again (Different Joke)"):
 
         if st.session_state.last_is_quick:
 
@@ -502,7 +494,7 @@ if st.session_state.last_roast:
 
         else:
 
-            with st.spinner("Preparing another savage roast..."):
+            with st.spinner("Cooking another one..."):
 
                 new_roast = generate_roast(
                     st.session_state.last_topic,
@@ -522,10 +514,6 @@ if st.session_state.last_roast:
                 ),
             )
 
-            st.session_state.history = (
-                st.session_state.history[:MAX_HISTORY]
-            )
-
             st.rerun()
 
 
@@ -536,28 +524,26 @@ if st.session_state.last_roast:
 if st.session_state.history:
 
     with st.expander(
-        f"📜 Recent Roasts ({len(st.session_state.history)})"
+        f"Recent Roasts ({len(st.session_state.history)})"
     ):
 
-        if st.button(
-            "🗑️ Clear History",
-            use_container_width=True,
-        ):
+        if st.button("Clear History"):
 
             st.session_state.history = []
+
             st.session_state.last_roast = ""
+
             st.session_state.last_topic = ""
-            st.session_state.last_is_quick = False
 
             st.rerun()
 
-        for item_topic, item_level, item_roast in (
-            st.session_state.history[:10]
-        ):
+        for (
+            item_topic,
+            item_level,
+            item_roast,
+        ) in st.session_state.history[:10]:
 
             st.markdown(
-                f"**{item_topic}** _({item_level})_"
+                f"**{item_topic}** "
+                f"_({item_level})_: {item_roast}"
             )
-
-            st.write(item_roast)
-            st.divider()
