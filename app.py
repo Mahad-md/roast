@@ -58,11 +58,12 @@ prompt_template = ChatPromptTemplate.from_messages([
 @st.cache_resource
 def get_model(api_key: str):
     return init_chat_model(
-        model="llama-3.3-70b-versatile",
+        model="openai/gpt-oss-120b",
         model_provider="groq",
         temperature=1.1,
         api_key=api_key,
     )
+
 
 
 def get_api_key() -> str | None:
